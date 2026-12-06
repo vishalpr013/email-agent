@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Meeting Assistant</title>
+  <style>
+    :root { font-family: system-ui, sans-serif; color: #172033; background: #f4f6fb; }
+    body { max-width: 760px; margin: 40px auto; padding: 0 18px; }
+    main { background: white; padding: 28px; border-radius: 14px; box-shadow: 0 8px 28px #17203312; }
+    h1 { margin-top: 0; }
+    label { display: block; margin: 14px 0 5px; font-weight: 600; }
+    input, textarea, button { box-sizing: border-box; width: 100%; padding: 10px; font: inherit; }
+    input, textarea { border: 1px solid #cbd2e1; border-radius: 7px; }
+    textarea { min-height: 80px; }
+    button { margin-top: 18px; border: 0; border-radius: 7px; color: white; background: #3457d5; cursor: pointer; }
+    .hint, #status { color: #536078; font-size: .92rem; }
+    .meeting { border-top: 1px solid #e3e7ef; padding: 14px 0; }
+    .meeting a { color: #3457d5; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Meeting Assistant</h1>
+  <p class="hint">Create a Google Meet invite. The assistant emails attendees, shares the link when they confirm, and sends a reminder 10 minutes before.</p>
+  <form id="meeting-form">
+    <label for="title">Meeting title</label>
+    <input id="title" required maxlength="200">
+    <label for="attendees">Attendee emails</label>
+    <input id="attendees" type="text" placeholder="name@example.com, teammate@example.com" required>
+    <label for="description">Agenda (optional)</label>
+    <textarea id="description" maxlength="4000"></textarea>
+    <label for="start">Start</label>
+    <input id="start" type="datetime-local" required>
+    <label for="end">End</label>
+    <input id="end" type="datetime-local" required>
+    <button type="submit">Create and email invite</button>
+  </form>
+  <p id="status" role="status"></p>
+  <h2>Meetings</h2>
+  <div id="meetings"></div>
+</main>
+<script>
+  const form = document.querySelector("#meeting-form");
+  const status = document.querySelector("#status");
+  const dateToIso = (value) => new Date(value).toISOString();
+
+  async function loadMeetings() {
+    const response = await fetch("/meetings");
+    const meetings = await response.json();
+    document.querySelector("#meetings").innerHTML = meetings.map((meeting) => `
+      <article class="meeting">
+        <strong>${escapeHtml(meeting.title)}</strong>
+        <div>${escapeHtml(new Date(meeting.start_at).toLocaleString())} · ${escapeHtml(meeting.status)}</div>
+        <a href="${escapeHtml(meeting.meet_url)}" target="_blank" rel="noopener">Open Meet link</a>
+      </article>
+    `).join("") || '<p class="hint">No meetings yet.</p>';
+  }
+
+  function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, (char) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[char]);
+  }
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    status.textContent = "Creating meeting and sending invitations…";
+    const attendees = document.querySelector("#attendees").value
+      .split(",").map((address) => address.trim()).filter(Boolean);
+    const payload = {
+      title: document.querySelector("#title").value,
+      description: document.querySelector("#description").value,
+      attendees,
+      start_at: dateToIso(document.querySelector("#start").value),
+      end_at: dateToIso(document.querySelector("#end").value)
+    };
+
+    try {
+      const response = await fetch("/meetings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.detail || "Meeting creation failed.");
+      status.textContent = `Invite sent. Meet link: ${result.meet_url}`;
+      form.reset();
+      await loadMeetings();
+    } catch (error) {
+      status.textContent = error.message;
+    }
+  });
+
+  loadMeetings().catch((error) => { status.textContent = error.message; });
+</script>
+</body>
+</html>

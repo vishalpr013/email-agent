@@ -1,0 +1,6 @@
+.env
+credentials.json
+token.json
+meeting_assistant.sqlite3
+__pycache__/
+.venv/
